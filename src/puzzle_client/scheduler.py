@@ -51,6 +51,10 @@ class Scheduler:
                 async with self._changed:
                     self._changed.notify_all()
 
+    @property
+    def open_puzzles(self) -> int:
+        return len(self._open)
+
     def stop_opening(self) -> None:
         """Corte: el jefe no sienta más. Las mesas abiertas siguen hasta ok:true."""
         self._can_open = False

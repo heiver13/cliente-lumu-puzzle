@@ -12,6 +12,7 @@ class Settings:
     retries: int
     open_count: int
     duration: float
+    closing_timeout: float
 
 
 def load_settings(path: Path = Path(".env")) -> Settings:
@@ -22,6 +23,7 @@ def load_settings(path: Path = Path(".env")) -> Settings:
         retries=int(values["PUZZLE_RETRIES"]),
         open_count=int(values["PUZZLE_OPEN"]),
         duration=float(values["PUZZLE_DURATION"]),
+        closing_timeout=float(values["PUZZLE_CLOSING_TIMEOUT"]),
     )
 
 

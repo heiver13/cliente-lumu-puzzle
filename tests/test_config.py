@@ -10,6 +10,7 @@ PUZZLE_CONCURRENCY=32
 PUZZLE_RETRIES=3
 PUZZLE_OPEN=8
 PUZZLE_DURATION=30
+PUZZLE_CLOSING_TIMEOUT=60
 """
 
 
@@ -21,6 +22,7 @@ def entorno_limpio(monkeypatch):
         "PUZZLE_RETRIES",
         "PUZZLE_OPEN",
         "PUZZLE_DURATION",
+        "PUZZLE_CLOSING_TIMEOUT",
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -28,7 +30,7 @@ def entorno_limpio(monkeypatch):
 def test_lee_el_archivo(tmp_path):
     path = tmp_path / ".env"
     path.write_text(ENV)
-    assert load_settings(path) == Settings("http://puzzle.test", 32, 3, 8, 30.0)
+    assert load_settings(path) == Settings("http://puzzle.test", 32, 3, 8, 30.0, 60.0)
 
 
 def test_el_entorno_tiene_prioridad(tmp_path, monkeypatch):
