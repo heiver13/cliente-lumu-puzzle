@@ -1,9 +1,12 @@
-"""Jefe de meseros: mantiene k rompecabezas abiertos y reparte las consultas en round-robin."""
+"""Jefe de meseros: mantiene k rompecabezas abiertos y reparte las consultas en round-robin.
+
+No consulta ni envía piezas: eso lo hacen los meseros (workers.py).
+"""
 
 from collections import deque
 from typing import Protocol
 
-from puzzle_client.api import NoCapacity, SessionClosed
+from puzzle_client.api import NoCapacity
 from puzzle_client.puzzle import Puzzle
 
 
@@ -35,27 +38,23 @@ class Scheduler:
                 self._opening -= 1
             self._open.append(Puzzle(session_id, distribution))
 
-    async def step(self) -> bool:
-        """Hace una consulta al rompecabezas en turno. False si no hay ninguno abierto."""
+    def next_task(self) -> tuple[Puzzle, int] | None:
+        """Da el rompecabezas en turno y su siguiente n. None si no hay ninguno abierto."""
         if not self._open:
-            return False
+            return None
         puzzle = self._open[0]
         self._open.rotate(-1)
-        try:
-            piece_id, word = await self._api.get(puzzle.session_id, puzzle.take_n())
-            puzzle.add(piece_id, word)
-            while puzzle.should_submit():
-                ok = await self._api.submit(puzzle.session_id, puzzle.start_submit())
-                puzzle.finish_submit(ok)
-                if ok:
-                    self.solved.append(puzzle)
-                    await self._replace(puzzle)
-        except SessionClosed:
-            # Mesa cerrada. Lo normal es un /get que estaba en vuelo cuando llegó el ok:true:
-            # el rompecabezas ya salió de la lista y no hay nada que hacer.
-            if puzzle in self._open:
-                await self._replace(puzzle)
-        return True
+        return puzzle, puzzle.take_n()
+
+    async def mark_solved(self, puzzle: Puzzle) -> None:
+        self.solved.append(puzzle)
+        await self._replace(puzzle)
+
+    async def mark_closed(self, puzzle: Puzzle) -> None:
+        """Mesa cerrada (404). Lo normal es un /get que estaba en vuelo cuando llegó el ok:true:
+        el rompecabezas ya salió de la lista y no hay nada que hacer."""
+        if puzzle in self._open:
+            await self._replace(puzzle)
 
     async def _replace(self, puzzle: Puzzle) -> None:
         self._open.remove(puzzle)
