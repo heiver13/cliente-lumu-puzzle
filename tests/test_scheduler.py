@@ -170,3 +170,65 @@ async def test_dos_meseros_completan_la_misma_mesa_y_sale_un_solo_submit():
     await meseros
     assert api.submits == [("s0", ["a", "b"])]
     assert ids(scheduler.solved) == ["s0"]
+
+
+# El reparto por su cuenta, sin meseros.
+
+
+async def test_next_task_reparte_en_round_robin_con_un_n_por_rompecabezas():
+    scheduler = Scheduler(FakeApi(*[["a"]] * 2), 2)
+    await scheduler.fill()
+    tasks = [await scheduler.next_task() for _ in range(3)]
+    assert [(p.session_id, n) for p, n in tasks] == [("s0", 0), ("s1", 0), ("s0", 1)]
+
+
+async def test_next_task_sin_mesas_ni_sesiones_por_abrir_da_none():
+    scheduler = Scheduler(FakeApi(), 1)
+    await scheduler.fill()
+    assert await scheduler.next_task() is None
+
+
+async def test_mark_solved_lo_cuenta_lo_saca_y_abre_otra():
+    api = FakeApi(["a"], ["x"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    puzzle, _ = await scheduler.next_task()
+    await scheduler.mark_solved(puzzle)
+    assert ids(scheduler.solved) == ["s0"]
+    nuevo, n = await scheduler.next_task()
+    assert (nuevo.session_id, n) == ("s1", 0)
+
+
+async def test_mark_closed_reemplaza_sin_contar():
+    api = FakeApi(["a"], ["x"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    puzzle, _ = await scheduler.next_task()
+    await scheduler.mark_closed(puzzle)
+    assert scheduler.solved == []
+    nuevo, _ = await scheduler.next_task()
+    assert nuevo.session_id == "s1"
+
+
+async def test_mark_closed_de_una_mesa_ya_resuelta_no_hace_nada():
+    api = FakeApi(["a"], ["x"], ["y"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    puzzle, _ = await scheduler.next_task()
+    await scheduler.mark_solved(puzzle)
+    await scheduler.mark_closed(puzzle)
+    assert api.started == 2
+
+
+async def test_next_task_espera_la_sesion_que_se_esta_abriendo():
+    # Con k = 1, entre el ok:true y el /start de reemplazo no hay mesas abiertas.
+    # Un mesero que pide trabajo en ese momento debe esperar, no irse.
+    api = FakeApi(["a"], ["x"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    puzzle, _ = await scheduler.next_task()
+    reemplazo = asyncio.create_task(scheduler.mark_solved(puzzle))
+    await asyncio.sleep(0)
+    nuevo, _ = await scheduler.next_task()
+    await reemplazo
+    assert nuevo.session_id == "s1"

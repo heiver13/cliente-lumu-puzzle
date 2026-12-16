@@ -3,6 +3,7 @@
 No consulta ni envía piezas: eso lo hacen los meseros (workers.py).
 """
 
+import asyncio
 from collections import deque
 from typing import Protocol
 
@@ -23,6 +24,7 @@ class Scheduler:
         self._open: deque[Puzzle] = deque()
         self._opening = 0
         self._can_open = True
+        self._changed = asyncio.Condition()
         self.solved: list[Puzzle] = []
 
     async def fill(self) -> None:
@@ -34,12 +36,21 @@ class Scheduler:
             except NoCapacity:
                 self._can_open = False
                 return
+            else:
+                self._open.append(Puzzle(session_id, distribution))
             finally:
                 self._opening -= 1
-            self._open.append(Puzzle(session_id, distribution))
+                async with self._changed:
+                    self._changed.notify_all()
 
-    def next_task(self) -> tuple[Puzzle, int] | None:
-        """Da el rompecabezas en turno y su siguiente n. None si no hay ninguno abierto."""
+    async def next_task(self) -> tuple[Puzzle, int] | None:
+        """Da el rompecabezas en turno y su siguiente n.
+
+        Si no hay ninguno abierto pero se está abriendo una sesión, la espera.
+        None si no queda ninguno abierto ni por abrir.
+        """
+        async with self._changed:
+            await self._changed.wait_for(lambda: self._open or not self._opening)
         if not self._open:
             return None
         puzzle = self._open[0]
