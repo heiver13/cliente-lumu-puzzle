@@ -11,7 +11,7 @@ BASE = "http://puzzle.test"
 @pytest.fixture
 async def api():
     async with ApiClient(
-        Settings(BASE, concurrency=32, retries=3, open_count=8, duration=30, closing_timeout=60)
+        Settings(BASE, 32, retries=3, open_count=8, duration=30, closing_timeout=60, endgame=0)
     ) as client:
         yield client
 

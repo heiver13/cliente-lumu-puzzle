@@ -282,3 +282,17 @@ async def test_un_404_que_llega_antes_que_el_ok_true_del_mismo_envio():
     await enviando
     assert ids(scheduler.solved) == ["s0"]
     assert api.started == 2
+
+
+async def test_en_el_final_todos_van_a_la_mesa_mas_barata_sin_abrir_mas():
+    api = FakeApi(["a", "b"], ["x", "y"], ["p"])
+    scheduler = Scheduler(api, 2)
+    await scheduler.fill()
+    s0, _ = await scheduler.next_task()
+    s1, _ = await scheduler.next_task()
+    s0.add(0, "a")  # una pieza vista una vez: costo finito
+    scheduler.start_endgame()
+    tasks = [await scheduler.next_task() for _ in range(3)]
+    assert [(p.session_id, n) for p, n in tasks] == [("s0", 1), ("s0", 2), ("s0", 3)]
+    await scheduler.mark_solved(s0)
+    assert api.started == 2
