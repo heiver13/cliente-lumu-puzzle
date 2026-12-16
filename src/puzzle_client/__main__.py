@@ -1,6 +1,6 @@
 """Resuelve rompecabezas durante una ventana y después cierra los que quedaron a medias.
 
-Uso: python -m puzzle_client [--k K] [--c C] [--duration S] [--url URL]
+Uso: python -m puzzle_client [--k K] [--c C] [--duration S] [--url URL] [--endgame S]
 """
 
 import argparse
@@ -37,7 +37,14 @@ class Summary:
 async def run(api: ApiClient, settings: Settings) -> Summary:
     scheduler = Scheduler(api, settings.open_count)
     started = time.monotonic()
+    endgame = None
+    if settings.endgame > 0:
+        endgame = asyncio.get_running_loop().call_later(
+            max(settings.duration - settings.endgame, 0), scheduler.start_endgame
+        )
     error = await _run_for(settings.duration, _open_and_serve(scheduler, api, settings))
+    if endgame:
+        endgame.cancel()
     window = time.monotonic() - started
     solved = len(scheduler.solved)
     time_to_solve: dict[str, list[float]] = {}
@@ -100,12 +107,14 @@ def parse_args(argv: list[str] | None, settings: Settings) -> Settings:
     parser.add_argument("--c", type=int, help="peticiones en curso (meseros)")
     parser.add_argument("--duration", type=float, help="segundos de la ventana")
     parser.add_argument("--url", help="URL del servicio puzzle")
+    parser.add_argument("--endgame", type=float, help="segundos finales con el final concentrado")
     args = parser.parse_args(argv)
     given = {
         "open_count": args.k,
         "concurrency": args.c,
         "duration": args.duration,
         "base_url": args.url,
+        "endgame": args.endgame,
     }
     return replace(settings, **{name: v for name, v in given.items() if v is not None})
 

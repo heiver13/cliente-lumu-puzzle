@@ -1,6 +1,8 @@
 """Estado de un rompecabezas. No toca la red."""
 
+import math
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 
 
@@ -9,6 +11,8 @@ class Puzzle:
     session_id: str
     distribution: str | None = None
     pieces: dict[int, str] = field(default_factory=dict)
+    # Cuántas veces llegó cada id: el costo lo usa para estimar lo que falta.
+    seen: Counter[int] = field(default_factory=Counter)
     next_n: int = 0
     solved: bool = False
     submitting: bool = False
@@ -25,10 +29,27 @@ class Puzzle:
 
     def add(self, piece_id: int, word: str) -> bool:
         """Guarda la pieza. Devuelve True si el id es nuevo."""
+        self.seen[piece_id] += 1
         if piece_id in self.pieces:
             return False
         self.pieces[piece_id] = word
         return True
+
+    def cost(self) -> float:
+        """Pedidos esperados para cerrar la mesa.
+
+        Faltan g piezas: los huecos, o al menos una por encima del id más alto. La probabilidad
+        de que un pedido traiga una nueva se estima con las piezas vistas una sola vez
+        (Good-Turing); si no hay ninguna, con 1 / (pedidos + 1). Con g piezas igual de raras,
+        juntarlas cuesta (g / p) · (1 + 1/2 + … + 1/g) pedidos. Sin respuestas no hay datos.
+        """
+        if not self.pieces:
+            return math.inf
+        requests = self.seen.total()
+        singles = sum(1 for count in self.seen.values() if count == 1)
+        p = singles / requests if singles else 1 / (requests + 1)
+        missing = max(max(self.pieces) + 1 - len(self.pieces), 1)
+        return missing / p * sum(1 / i for i in range(1, missing + 1))
 
     def has_no_gaps(self) -> bool:
         return bool(self.pieces) and len(self.pieces) == max(self.pieces) + 1

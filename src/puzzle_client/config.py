@@ -13,6 +13,7 @@ class Settings:
     open_count: int
     duration: float
     closing_timeout: float
+    endgame: float
 
 
 def load_settings(path: Path = Path(".env")) -> Settings:
@@ -24,6 +25,7 @@ def load_settings(path: Path = Path(".env")) -> Settings:
         open_count=int(values["PUZZLE_OPEN"]),
         duration=float(values["PUZZLE_DURATION"]),
         closing_timeout=float(values["PUZZLE_CLOSING_TIMEOUT"]),
+        endgame=float(values["PUZZLE_ENDGAME"]),
     )
 
 

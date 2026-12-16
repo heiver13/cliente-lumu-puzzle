@@ -25,6 +25,7 @@ class Scheduler:
         self._open: deque[Puzzle] = deque()
         self._opening = 0
         self._can_open = True
+        self._endgame = False
         self._changed = asyncio.Condition()
         self.solved: list[Puzzle] = []
 
@@ -59,6 +60,15 @@ class Scheduler:
         """Corte: el jefe no sienta más. Las mesas abiertas siguen hasta ok:true."""
         self._can_open = False
 
+    def start_endgame(self) -> None:
+        """Últimos segundos: todos los meseros a la mesa más barata de cerrar, sin abrir más.
+
+        Una mesa abierta ahora no tiene respuestas, cuesta infinito y nadie la atendería
+        antes del corte: solo alargaría el cierre.
+        """
+        self._endgame = True
+        self.stop_opening()
+
     async def next_task(self) -> tuple[Puzzle, int] | None:
         """Da el rompecabezas en turno y su siguiente n.
 
@@ -69,8 +79,11 @@ class Scheduler:
             await self._changed.wait_for(lambda: self._open or not self._opening)
         if not self._open:
             return None
-        puzzle = self._open[0]
-        self._open.rotate(-1)
+        if self._endgame:
+            puzzle = min(self._open, key=Puzzle.cost)
+        else:
+            puzzle = self._open[0]
+            self._open.rotate(-1)
         return puzzle, puzzle.take_n()
 
     async def mark_solved(self, puzzle: Puzzle) -> None:

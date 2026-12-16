@@ -7,9 +7,16 @@ from test_workers import SimServer
 
 from puzzle_client.__main__ import Summary, format_summary, parse_args, run
 from puzzle_client.config import Settings
+from puzzle_client.scheduler import Scheduler
 
 SETTINGS = Settings(
-    "http://puzzle.test", concurrency=8, retries=3, open_count=3, duration=0.2, closing_timeout=5
+    "http://puzzle.test",
+    concurrency=8,
+    retries=3,
+    open_count=3,
+    duration=0.2,
+    closing_timeout=5,
+    endgame=0,
 )
 
 
@@ -43,9 +50,10 @@ async def test_cuenta_solo_lo_anterior_al_corte_y_cierra_todo_lo_abierto():
 
 def test_las_opciones_pisan_la_configuracion():
     settings = parse_args(
-        ["--k", "4", "--c", "16", "--duration", "10", "--url", "http://x"], SETTINGS
+        ["--k", "4", "--c", "16", "--duration", "10", "--url", "http://x", "--endgame", "0.05"],
+        SETTINGS,
     )
-    assert settings == Settings("http://x", 16, 3, 4, 10.0, 5)
+    assert settings == Settings("http://x", 16, 3, 4, 10.0, 5, 0.05)
 
 
 def test_sin_opciones_queda_la_configuracion():
@@ -112,3 +120,18 @@ def test_resumen_con_tiempos_hasta_ok_true():
     assert format_summary(summary).splitlines()[3] == (
         "Hasta ok:true: LGN mín 9.5 s, mediana 9.5 s · UNI mín 2.0 s, mediana 3.0 s"
     )
+
+
+async def test_con_final_concentrado_cuenta_igual_y_cierra_todo(monkeypatch):
+    llamadas = []
+    original = Scheduler.start_endgame
+    monkeypatch.setattr(
+        Scheduler, "start_endgame", lambda self: llamadas.append(1) or original(self)
+    )
+    server = SlowServer()
+    summary = await run(server, replace(SETTINGS, endgame=0.05))
+    assert llamadas == [1]
+    assert summary.solved > 0
+    assert summary.solved + summary.closed == len(server.solved)
+    assert summary.closed <= SETTINGS.open_count
+    assert server.open == {}
