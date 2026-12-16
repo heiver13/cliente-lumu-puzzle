@@ -81,3 +81,15 @@ def test_envio_cancelado_se_vuelve_a_enviar():
     p.abort_submit()
     assert p.should_submit()
     assert p.start_submit() == ["a"]
+
+
+def test_anota_cuando_se_abrio_y_cuando_llego_el_ok_true():
+    p = Puzzle("s")
+    p.add(0, "a")
+    p.start_submit()
+    p.finish_submit(ok=False)
+    assert p.solved_at is None
+    p.add(1, "b")
+    p.start_submit()
+    p.finish_submit(ok=True)
+    assert p.opened_at <= p.solved_at

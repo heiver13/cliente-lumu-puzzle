@@ -36,6 +36,9 @@ async def test_cuenta_solo_lo_anterior_al_corte_y_cierra_todo_lo_abierto():
     # El cierre solo termina las k que quedaron abiertas: no abre sesiones nuevas.
     assert summary.closed <= SETTINGS.open_count
     assert server.open == {}
+    tiempos = [t for ts in summary.time_to_solve.values() for t in ts]
+    assert len(tiempos) == summary.solved
+    assert all(0 < t <= summary.window for t in tiempos)
 
 
 def test_las_opciones_pisan_la_configuracion():
@@ -101,3 +104,11 @@ def test_resumen_con_error_y_sesiones_abiertas():
         " (fase 1 §4)",
         "Error: ConnectError: x",
     ]
+
+
+def test_resumen_con_tiempos_hasta_ok_true():
+    tiempos = {"UNI": [2.0, 3.0, 7.0], "LGN": [9.5]}
+    summary = Summary(30.0, Counter(UNI=3, LGN=1), 200.0, 8, 40.0, time_to_solve=tiempos)
+    assert format_summary(summary).splitlines()[3] == (
+        "Hasta ok:true: LGN mín 9.5 s, mediana 9.5 s · UNI mín 2.0 s, mediana 3.0 s"
+    )
