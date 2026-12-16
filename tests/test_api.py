@@ -3,13 +3,14 @@ import pytest
 import respx
 
 from puzzle_client.api import ApiClient, NoCapacity, SessionClosed
+from puzzle_client.config import Settings
 
 BASE = "http://puzzle.test"
 
 
 @pytest.fixture
 async def api():
-    async with ApiClient(BASE) as client:
+    async with ApiClient(Settings(BASE, concurrency=32, retries=3)) as client:
         yield client
 
 
@@ -92,3 +93,10 @@ async def test_submit_de_sesion_cerrada_lanza_session_closed(api, server):
     server.post("/submit").respond(404, json={"error": "unknown session"})
     with pytest.raises(SessionClosed):
         await api.submit("abc", ["a"])
+
+
+async def test_submit_no_manda_una_lista_vacia(api, server):
+    route = server.post("/submit").respond(json={"ok": False})
+    with pytest.raises(ValueError):
+        await api.submit("abc", [])
+    assert not route.called

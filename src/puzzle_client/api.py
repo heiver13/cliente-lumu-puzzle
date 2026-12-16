@@ -2,9 +2,15 @@
 
 import httpx
 
+from puzzle_client.config import Settings
+
 
 class SessionClosed(Exception):
-    """404: la sesión ya se resolvió con ok:true o nunca existió."""
+    """404: la sesión está cerrada (fase 1 §2).
+
+    No es un fallo: es normal en un /get que estaba en vuelo cuando otra
+    petición recibió ok:true. Quien la reciba debe tratarla como mesa cerrada.
+    """
 
 
 class NoCapacity(Exception):
@@ -12,17 +18,13 @@ class NoCapacity(Exception):
 
 
 class ApiClient:
-    def __init__(
-        self,
-        base_url: str = "http://127.0.0.1:8081",
-        concurrency: int = 32,
-        retries: int = 3,
-    ) -> None:
+    def __init__(self, settings: Settings) -> None:
+        c = settings.concurrency
         self._http = httpx.AsyncClient(
-            base_url=base_url,
-            limits=httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency),
+            base_url=settings.base_url,
+            limits=httpx.Limits(max_connections=c, max_keepalive_connections=c),
         )
-        self._retries = retries
+        self._retries = settings.retries
 
     async def __aenter__(self) -> ApiClient:
         return self
@@ -41,6 +43,9 @@ class ApiClient:
         return data["id"], data["word"]
 
     async def submit(self, session_id: str, words: list[str]) -> bool:
+        # Fase 1 §2: una lista vacía da ok:false, igual que una solución mal ordenada.
+        if not words:
+            raise ValueError("no se envía una lista de palabras vacía")
         response = await self._send(
             "POST", "/submit", json={"session_id": session_id, "words": words}
         )
