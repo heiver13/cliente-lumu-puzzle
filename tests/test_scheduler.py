@@ -257,3 +257,28 @@ async def test_tras_stop_opening_no_abre_mas():
     await scheduler.mark_solved(puzzle)
     assert api.started == 1
     assert await scheduler.next_task() is None
+
+
+async def test_un_404_que_llega_antes_que_el_ok_true_del_mismo_envio():
+    # El servidor cierra la sesión al procesar el /submit, pero la respuesta ok:true
+    # llega después que el 404 de otro mesero que consultaba la misma mesa.
+    api = FakeApi(["a", "b"], ["x"], ["y"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    api.orders["s0"] = [0, 1, 0]
+    respuesta = asyncio.Event()
+
+    async def submit_lento(session_id, words):
+        api.sessions[session_id] = None
+        await respuesta.wait()
+        return True
+
+    await serve_once(scheduler, api)
+    api.submit = submit_lento
+    enviando = asyncio.create_task(serve_once(scheduler, api))  # n = 1 completa la mesa
+    await asyncio.sleep(0)
+    await serve_once(scheduler, api)  # n = 2: 404, mesa cerrada
+    respuesta.set()
+    await enviando
+    assert ids(scheduler.solved) == ["s0"]
+    assert api.started == 2

@@ -74,8 +74,11 @@ class Scheduler:
         return puzzle, puzzle.take_n()
 
     async def mark_solved(self, puzzle: Puzzle) -> None:
+        """Cuenta el ok:true. La mesa puede haber salido ya: el servidor la cierra al procesar el
+        /submit, y el 404 de otro mesero puede llegar antes que esta respuesta."""
         self.solved.append(puzzle)
-        await self._replace(puzzle)
+        if puzzle in self._open:
+            await self._replace(puzzle)
 
     async def mark_closed(self, puzzle: Puzzle) -> None:
         """Mesa cerrada (404). Lo normal es un /get que estaba en vuelo cuando llegó el ok:true:
