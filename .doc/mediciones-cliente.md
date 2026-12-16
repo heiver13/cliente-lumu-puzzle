@@ -118,3 +118,103 @@ Cierre: 8 a medias terminados en 17.6 s (no cuentan)
 Hasta ok:true: NOR mín 11.0 s, mediana 16.2 s · UNI mín 3.0 s, mediana 4.9 s
 salida: 0
 ```
+
+## Serie 3: final concentrado, con y sin
+
+Medido el 16 dic 2026 con `main` en `e9b63ef`, entre las 21:04 y las 21:17, sin reiniciar el servicio desde la serie 2. Seis rondas; en cada una corrí `--endgame 0` (sin final) y `--endgame 4` (con final), alternando cuál iba primero (0 → 4 en las rondas impares, 4 → 0 en las pares), como en la fase 1 §6. El resto, igual: k = 8, C = 32, 30 s. «Últimos 4 s» son los `ok:true` que llegaron en los últimos 4 s de la ventana (`PUZZLE_TAIL`).
+
+| Ronda | Orden | Resueltos sin · con | Últimos 4 s sin · con | Cierre sin · con (mesas a medias) |
+|---|---|---|---|---|
+| 1 | 0 → 4 | 9 · 10 | 0 · 1 | 28,3 s (8) · 24,4 s (7) |
+| 2 | 4 → 0 | 5 · 8 | 0 · 2 | 38,6 s (8) · 28,0 s (6) |
+| 3 | 0 → 4 | 10 · 12 | 1 · 3 | 35,3 s (8) · 32,9 s (5) |
+| 4 | 4 → 0 | 8 · 14 | 1 · 5 | 26,3 s (8) · 7,7 s (3) |
+| 5 | 0 → 4 | 6 · 10 | 2 · 3 | 58,6 s (8) · 22,2 s (5) |
+| 6 | 4 → 0 | 8 · 12 | 1 · 3 | 13,9 s (8) · 35,9 s (5) |
+| **Media** | | **7,67 · 11,0** | **0,83 · 2,83** | **33,5 s · 25,2 s** |
+
+Las 12 terminaron con código de salida 0 y sin sesiones abiertas. Peticiones/s: 247 de media sin final y 240 con final.
+
+- **Últimos 4 s: +2,0 `ok:true` por ronda con el final** (error estándar de unos 0,45, unas 4,5 veces), y ganó en las 6 rondas: 17 frente a 5. Es la medida con menos ruido, porque solo mira el tramo donde las dos variantes hacen algo distinto.
+- **Total: +3,33 por ronda** (error estándar de unos 0,7), también en las 6. Pero en los primeros 26 s las dos variantes hacen lo mismo, y aun así la que tenía el final resolvió +1,33 de media en ese tramo: eso es ruido del sorteo de mesas. El efecto real está más cerca de +2 que de +3,3.
+- **Cierre más corto:** quedan de 3 a 7 mesas a medias en vez de siempre 8, y la media baja de 33,5 s a 25,2 s. El peor fue 58,6 s, sin final, dentro del tope de 120 s.
+
+Con esto encendí el final por defecto: `PUZZLE_ENDGAME=4`.
+
+**Límites.** Seis rondas de una sola serie, con el servidor en un solo estado. Solo probé 4 s: no sé si 2 o 6 s rinden más. La estimación del costo (Good-Turing, o 1 / (pedidos + 1) sin piezas sueltas) no la validé por separado; lo que está medido es el efecto del conjunto.
+
+```
+== ronda 1 endgame 0 21:04:42
+Resueltos en 30.0 s: 9 (NOR 4, UNI 5) · en los últimos 4 s: 0
+Peticiones/s: 233
+Cierre: 8 a medias terminados en 28.3 s (no cuentan)
+Hasta ok:true: NOR mín 3.7 s, mediana 9.0 s · UNI mín 3.5 s, mediana 9.6 s
+salida: 0
+== ronda 1 endgame 4 21:05:41
+Resueltos en 30.0 s: 10 (LGN 3, NOR 3, UNI 4) · en los últimos 4 s: 1
+Peticiones/s: 249
+Cierre: 7 a medias terminados en 24.4 s (no cuentan)
+Hasta ok:true: LGN mín 5.6 s, mediana 15.6 s · NOR mín 5.5 s, mediana 11.6 s · UNI mín 5.4 s, mediana 6.5 s
+salida: 0
+== ronda 2 endgame 4 21:06:36
+Resueltos en 30.0 s: 8 (LGN 1, NOR 3, UNI 4) · en los últimos 4 s: 2
+Peticiones/s: 254
+Cierre: 6 a medias terminados en 28.0 s (no cuentan)
+Hasta ok:true: LGN mín 11.7 s, mediana 11.7 s · NOR mín 4.7 s, mediana 16.9 s · UNI mín 4.6 s, mediana 10.5 s
+salida: 0
+== ronda 2 endgame 0 21:07:35
+Resueltos en 30.0 s: 5 (LGN 3, NOR 1, UNI 1) · en los últimos 4 s: 0
+Peticiones/s: 243
+Cierre: 8 a medias terminados en 38.6 s (no cuentan)
+Hasta ok:true: LGN mín 13.7 s, mediana 19.8 s · NOR mín 20.5 s, mediana 20.5 s · UNI mín 8.3 s, mediana 8.3 s
+salida: 0
+== ronda 3 endgame 0 21:08:44
+Resueltos en 30.0 s: 10 (LGN 1, NOR 3, UNI 6) · en los últimos 4 s: 1
+Peticiones/s: 247
+Cierre: 8 a medias terminados en 35.3 s (no cuentan)
+Hasta ok:true: LGN mín 9.5 s, mediana 9.5 s · NOR mín 3.8 s, mediana 13.0 s · UNI mín 2.4 s, mediana 5.1 s
+salida: 0
+== ronda 3 endgame 4 21:09:49
+Resueltos en 30.0 s: 12 (LGN 1, NOR 3, UNI 8) · en los últimos 4 s: 3
+Peticiones/s: 234
+Cierre: 5 a medias terminados en 32.9 s (no cuentan)
+Hasta ok:true: LGN mín 21.6 s, mediana 21.6 s · NOR mín 8.3 s, mediana 9.5 s · UNI mín 1.8 s, mediana 7.1 s
+salida: 0
+== ronda 4 endgame 4 21:10:53
+Resueltos en 30.0 s: 14 (LGN 2, NOR 3, UNI 9) · en los últimos 4 s: 5
+Peticiones/s: 235
+Cierre: 3 a medias terminados en 7.7 s (no cuentan)
+Hasta ok:true: LGN mín 5.4 s, mediana 8.8 s · NOR mín 10.1 s, mediana 11.4 s · UNI mín 3.2 s, mediana 4.4 s
+salida: 0
+== ronda 4 endgame 0 21:11:31
+Resueltos en 30.0 s: 8 (LGN 2, NOR 2, UNI 4) · en los últimos 4 s: 1
+Peticiones/s: 262
+Cierre: 8 a medias terminados en 26.3 s (no cuentan)
+Hasta ok:true: LGN mín 12.4 s, mediana 13.3 s · NOR mín 8.1 s, mediana 8.3 s · UNI mín 2.7 s, mediana 4.4 s
+salida: 0
+== ronda 5 endgame 0 21:12:27
+Resueltos en 30.0 s: 6 (LGN 1, NOR 2, UNI 3) · en los últimos 4 s: 2
+Peticiones/s: 250
+Cierre: 8 a medias terminados en 58.6 s (no cuentan)
+Hasta ok:true: LGN mín 27.3 s, mediana 27.3 s · NOR mín 8.0 s, mediana 13.9 s · UNI mín 3.2 s, mediana 6.1 s
+salida: 0
+== ronda 5 endgame 4 21:13:56
+Resueltos en 30.0 s: 10 (LGN 1, NOR 3, UNI 6) · en los últimos 4 s: 3
+Peticiones/s: 238
+Cierre: 5 a medias terminados en 22.2 s (no cuentan)
+Hasta ok:true: LGN mín 19.8 s, mediana 19.8 s · NOR mín 9.8 s, mediana 10.2 s · UNI mín 1.5 s, mediana 7.9 s
+salida: 0
+== ronda 6 endgame 4 21:14:49
+Resueltos en 30.0 s: 12 (LGN 1, NOR 5, UNI 6) · en los últimos 4 s: 3
+Peticiones/s: 232
+Cierre: 5 a medias terminados en 35.9 s (no cuentan)
+Hasta ok:true: LGN mín 27.4 s, mediana 27.4 s · NOR mín 4.9 s, mediana 11.0 s · UNI mín 2.9 s, mediana 8.9 s
+salida: 0
+== ronda 6 endgame 0 21:15:55
+Resueltos en 30.0 s: 8 (NOR 2, UNI 6) · en los últimos 4 s: 1
+Peticiones/s: 248
+Cierre: 8 a medias terminados en 13.9 s (no cuentan)
+Hasta ok:true: NOR mín 5.3 s, mediana 9.4 s · UNI mín 6.8 s, mediana 11.9 s
+salida: 0
+FIN
+```
