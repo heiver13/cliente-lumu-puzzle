@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import time
 from collections import Counter
+from collections.abc import Coroutine
 from dataclasses import dataclass, replace
 
 from puzzle_client.api import ApiClient
@@ -22,6 +23,8 @@ class Summary:
     requests_per_second: float
     closed: int
     closing: float
+    left_open: int = 0
+    error: str | None = None
 
     @property
     def solved(self) -> int:
@@ -31,12 +34,7 @@ class Summary:
 async def run(api: ApiClient, settings: Settings) -> Summary:
     scheduler = Scheduler(api, settings.open_count)
     started = time.monotonic()
-    try:
-        async with asyncio.timeout(settings.duration):
-            await scheduler.fill()
-            await run_workers(scheduler, api, settings.concurrency)
-    except TimeoutError:
-        pass
+    error = await _run_for(settings.duration, _open_and_serve(scheduler, api, settings))
     window = time.monotonic() - started
     solved = len(scheduler.solved)
     requests = api.requests
@@ -45,14 +43,46 @@ async def run(api: ApiClient, settings: Settings) -> Summary:
     # o la siguiente corrida puede chocar con el tope de 100.
     scheduler.stop_opening()
     closing_started = time.monotonic()
-    await run_workers(scheduler, api, settings.concurrency)
+    closing_error = await _run_for(
+        settings.closing_timeout, run_workers(scheduler, api, settings.concurrency)
+    )
     return Summary(
         window=window,
         by_type=Counter(p.distribution for p in scheduler.solved[:solved]),
         requests_per_second=requests / window,
         closed=len(scheduler.solved) - solved,
         closing=time.monotonic() - closing_started,
+        left_open=scheduler.open_puzzles,
+        error=_describe(error or closing_error),
     )
+
+
+async def _open_and_serve(scheduler: Scheduler, api: ApiClient, settings: Settings) -> None:
+    await scheduler.fill()
+    await run_workers(scheduler, api, settings.concurrency)
+
+
+async def _run_for(seconds: float, work: Coroutine[None, None, None]) -> Exception | None:
+    """Corre work hasta que termine o pasen seconds. Devuelve el error que lo detuvo, si hubo.
+
+    Un error no aborta la corrida: lo resuelto hasta ese momento cuenta y el cierre se intenta.
+    """
+    try:
+        async with asyncio.timeout(seconds):
+            await work
+    except TimeoutError:
+        pass
+    except Exception as error:
+        return error
+    return None
+
+
+def _describe(error: BaseException | None) -> str | None:
+    if error is None:
+        return None
+    while isinstance(error, BaseExceptionGroup):
+        error = error.exceptions[0]
+    return f"{type(error).__name__}: {error}"
 
 
 def parse_args(argv: list[str] | None, settings: Settings) -> Settings:
@@ -73,20 +103,28 @@ def parse_args(argv: list[str] | None, settings: Settings) -> Settings:
 
 def format_summary(summary: Summary) -> str:
     by_type = ", ".join(f"{name} {count}" for name, count in sorted(summary.by_type.items()))
-    return "\n".join(
-        [
-            f"Resueltos en {summary.window:.1f} s: {summary.solved} ({by_type or 'ninguno'})",
-            f"Peticiones/s: {summary.requests_per_second:.0f}",
-            f"Cierre: {summary.closed} a medias terminados en {summary.closing:.1f} s (no cuentan)",
-        ]
-    )
+    lines = [
+        f"Resueltos en {summary.window:.1f} s: {summary.solved} ({by_type or 'ninguno'})",
+        f"Peticiones/s: {summary.requests_per_second:.0f}",
+        f"Cierre: {summary.closed} a medias terminados en {summary.closing:.1f} s (no cuentan)",
+    ]
+    if summary.left_open:
+        lines.append(
+            f"Quedaron {summary.left_open} sesiones abiertas: reinicia el servicio antes de"
+            " la siguiente corrida (fase 1 §4)"
+        )
+    if summary.error:
+        lines.append(f"Error: {summary.error}")
+    return "\n".join(lines)
 
 
-async def main(argv: list[str] | None = None) -> None:
+async def main(argv: list[str] | None = None) -> int:
     settings = parse_args(argv, load_settings())
     async with ApiClient(settings) as api:
-        print(format_summary(await run(api, settings)))
+        summary = await run(api, settings)
+    print(format_summary(summary))
+    return 1 if summary.error or summary.left_open else 0
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(asyncio.run(main()))
