@@ -65,3 +65,56 @@ Peticiones/s: 147
 Cierre: 8 a medias terminados en 57.4 s (no cuentan)
 salida: 0
 ```
+
+## Serie 2: tiempo hasta ok:true con k = 8
+
+Medido el 16 dic 2026 con `main` en `6ea55be`, la misma configuración y el tope del cierre ya en 120 s. Cinco corridas seguidas, entre las 20:00 y las 20:06, sin reiniciar el servicio desde la serie 1. El tiempo hasta `ok:true` va desde que se abre la mesa; solo cuentan las resueltas en la ventana.
+
+| Corrida | Resueltos | Peticiones/s | Cierre | `UNI` mín · mediana | `NOR` mín · mediana | `LGN` mín · mediana |
+|---|---|---|---|---|---|---|
+| 1 | 11 | 247 | 18,7 s | 1,5 · 9,6 s | 8,8 · 11,4 s | 12,2 · 16,8 s |
+| 2 | 4 | 249 | 40,4 s | 6,5 · 13,3 s | — | 16,6 · 16,6 s |
+| 3 | 7 | 235 | 41,0 s | 2,4 · 10,1 s | 2,8 · 6,2 s | — |
+| 4 | 7 | 238 | 53,0 s | 10,4 · 10,4 s | 7,3 · 14,6 s | 11,9 · 16,5 s |
+| 5 | 9 | 172 | 17,6 s | 3,0 · 4,9 s | 11,0 · 16,2 s | — |
+
+Las 5 terminaron con código de salida 0 y sin sesiones abiertas.
+
+- **Resueltos: 7,6 de media (4–11).** Con la serie 1 son 11 corridas y 7,45 de media: el nivel se mantiene.
+- **Cierre: el peor fue 53,0 s**, dentro del tope de 120 s. En 11 corridas el máximo sigue siendo 57,4 s.
+- **Con 8 mesas abiertas, cada una tarda varias veces lo que tarda sola.** La mediana de `UNI` fue de 4,9 a 13,3 s, frente a 1,5 s de media con una sola mesa (fase 1 §5); `NOR` de 6,2 a 16,2 s frente a 2,7 s; `LGN` unos 16,5 s frente a 8,0 s. Las medianas salen optimistas: las mesas lentas no alcanzan a cerrar antes del corte y no aparecen.
+
+Esto es lo que me hizo pensar en concentrar a los meseros al final: repartiendo por turnos, una mesa necesita del orden de 10 s para cerrar, y con los 32 meseros en una sola, un `UNI` completo tarda unos 1,5 s.
+
+```
+== corrida 1 20:00:34
+Resueltos en 30.1 s: 11 (LGN 2, NOR 2, UNI 7)
+Peticiones/s: 247
+Cierre: 8 a medias terminados en 18.7 s (no cuentan)
+Hasta ok:true: LGN mín 12.2 s, mediana 16.8 s · NOR mín 8.8 s, mediana 11.4 s · UNI mín 1.5 s, mediana 9.6 s
+salida: 0
+== corrida 2 20:01:23
+Resueltos en 30.0 s: 4 (LGN 1, UNI 3)
+Peticiones/s: 249
+Cierre: 8 a medias terminados en 40.4 s (no cuentan)
+Hasta ok:true: LGN mín 16.6 s, mediana 16.6 s · UNI mín 6.5 s, mediana 13.3 s
+salida: 0
+== corrida 3 20:02:34
+Resueltos en 30.0 s: 7 (NOR 2, UNI 5)
+Peticiones/s: 235
+Cierre: 8 a medias terminados en 41.0 s (no cuentan)
+Hasta ok:true: NOR mín 2.8 s, mediana 6.2 s · UNI mín 2.4 s, mediana 10.1 s
+salida: 0
+== corrida 4 20:03:45
+Resueltos en 30.0 s: 7 (LGN 2, NOR 4, UNI 1)
+Peticiones/s: 238
+Cierre: 8 a medias terminados en 53.0 s (no cuentan)
+Hasta ok:true: LGN mín 11.9 s, mediana 16.5 s · NOR mín 7.3 s, mediana 14.6 s · UNI mín 10.4 s, mediana 10.4 s
+salida: 0
+== corrida 5 20:05:09
+Resueltos en 30.0 s: 9 (NOR 4, UNI 5)
+Peticiones/s: 172
+Cierre: 8 a medias terminados en 17.6 s (no cuentan)
+Hasta ok:true: NOR mín 11.0 s, mediana 16.2 s · UNI mín 3.0 s, mediana 4.9 s
+salida: 0
+```
