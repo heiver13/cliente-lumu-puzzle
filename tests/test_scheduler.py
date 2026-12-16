@@ -1,0 +1,147 @@
+import asyncio
+
+from puzzle_client.api import NoCapacity, SessionClosed
+from puzzle_client.scheduler import Scheduler
+
+
+class FakeApi:
+    """Servidor falso. La consulta n de un rompecabezas de L palabras da el id n % L."""
+
+    def __init__(self, *puzzles: list[str]) -> None:
+        self._pending = list(puzzles)
+        self.sessions: dict[str, list[str] | None] = {}
+        self.started = 0
+        self.gets: list[tuple[str, int]] = []
+        self.gates: dict[tuple[str, int], asyncio.Event] = {}
+
+    async def start(self) -> tuple[str, str]:
+        await asyncio.sleep(0)
+        self.started += 1
+        if not self._pending:
+            raise NoCapacity
+        session_id = f"s{len(self.sessions)}"
+        self.sessions[session_id] = self._pending.pop(0)
+        return session_id, "UNI"
+
+    async def get(self, session_id: str, n: int) -> tuple[int, str]:
+        self.gets.append((session_id, n))
+        if gate := self.gates.get((session_id, n)):
+            await gate.wait()
+        await asyncio.sleep(0)
+        words = self.sessions.get(session_id)
+        if words is None:
+            raise SessionClosed
+        return n % len(words), words[n % len(words)]
+
+    async def submit(self, session_id: str, words: list[str]) -> bool:
+        if self.sessions.get(session_id) is None:
+            raise SessionClosed
+        if words != self.sessions[session_id]:
+            return False
+        self.sessions[session_id] = None
+        return True
+
+
+def ids(puzzles):
+    return [p.session_id for p in puzzles]
+
+
+async def test_abre_k_sesiones():
+    api = FakeApi(*[["a"]] * 5)
+    await Scheduler(api, 3).fill()
+    assert api.started == 3
+
+
+async def test_reparte_en_round_robin_y_cada_rompecabezas_lleva_su_n():
+    api = FakeApi(*[["a", "b", "c", "d", "e"]] * 3)
+    scheduler = Scheduler(api, 3)
+    await scheduler.fill()
+    for _ in range(4):
+        await scheduler.step()
+    assert api.gets == [("s0", 0), ("s1", 0), ("s2", 0), ("s0", 1)]
+
+
+async def test_al_recibir_ok_true_abre_otra_sesion():
+    api = FakeApi(["a", "b"], ["x", "y"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    for _ in range(3):
+        await scheduler.step()
+    assert ids(scheduler.solved) == ["s0"]
+    assert api.gets == [("s0", 0), ("s0", 1), ("s1", 0)]
+
+
+async def test_salta_los_resueltos():
+    api = FakeApi(["a"], ["x", "y", "z"], ["p", "q", "r"])
+    scheduler = Scheduler(api, 2)
+    await scheduler.fill()
+    for _ in range(4):
+        await scheduler.step()
+    assert ids(scheduler.solved) == ["s0"]
+    assert api.gets == [("s0", 0), ("s1", 0), ("s2", 0), ("s1", 1)]
+
+
+async def test_reenvia_si_llegan_piezas_durante_un_ok_false():
+    api = FakeApi(["a", "b"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    real_submit = api.submit
+    sent = []
+
+    async def submit_lento(session_id, words):
+        sent.append(words)
+        if len(sent) == 1:
+            # Mientras el primer envío está en vuelo llega la pieza 1.
+            await scheduler.step()
+            return False
+        return await real_submit(session_id, words)
+
+    api.submit = submit_lento
+    await scheduler.step()
+    assert sent == [["a"], ["a", "b"]]
+    assert ids(scheduler.solved) == ["s0"]
+
+
+async def test_tras_un_503_no_abre_mas_sesiones():
+    api = FakeApi(["a"])
+    scheduler = Scheduler(api, 2)
+    await scheduler.fill()
+    assert api.started == 2
+    await scheduler.step()
+    assert ids(scheduler.solved) == ["s0"]
+    assert api.started == 2
+    assert await scheduler.step() is False
+
+
+async def test_un_get_en_vuelo_tras_el_ok_true_es_mesa_cerrada():
+    api = FakeApi(["a"], ["x", "y"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    api.gates[("s0", 0)] = asyncio.Event()
+    en_vuelo = asyncio.create_task(scheduler.step())
+    await asyncio.sleep(0)
+    await scheduler.step()  # n = 1 da el id 0: ok:true y se abre s1
+    api.gates[("s0", 0)].set()
+    assert await en_vuelo is True
+    assert ids(scheduler.solved) == ["s0"]
+    assert api.started == 2
+
+
+async def test_sesion_cerrada_sin_ok_true_se_reemplaza_y_no_cuenta():
+    api = FakeApi(["a", "b"], ["x", "y"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    api.sessions["s0"] = None
+    await scheduler.step()
+    await scheduler.step()
+    assert scheduler.solved == []
+    assert api.gets == [("s0", 0), ("s1", 0)]
+
+
+async def test_dos_ok_true_a_la_vez_no_pasan_de_k():
+    api = FakeApi(*[["a"]] * 6)
+    scheduler = Scheduler(api, 2)
+    await scheduler.fill()
+    await asyncio.gather(scheduler.step(), scheduler.step())
+    assert ids(scheduler.solved) == ["s0", "s1"]
+    assert api.started == 4
