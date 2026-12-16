@@ -14,6 +14,7 @@ class Settings:
     duration: float
     closing_timeout: float
     endgame: float
+    tail: float
 
 
 def load_settings(path: Path = Path(".env")) -> Settings:
@@ -26,6 +27,7 @@ def load_settings(path: Path = Path(".env")) -> Settings:
         duration=float(values["PUZZLE_DURATION"]),
         closing_timeout=float(values["PUZZLE_CLOSING_TIMEOUT"]),
         endgame=float(values["PUZZLE_ENDGAME"]),
+        tail=float(values["PUZZLE_TAIL"]),
     )
 
 

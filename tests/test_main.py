@@ -17,6 +17,7 @@ SETTINGS = Settings(
     duration=0.2,
     closing_timeout=5,
     endgame=0,
+    tail=0.05,
 )
 
 
@@ -43,6 +44,7 @@ async def test_cuenta_solo_lo_anterior_al_corte_y_cierra_todo_lo_abierto():
     # El cierre solo termina las k que quedaron abiertas: no abre sesiones nuevas.
     assert summary.closed <= SETTINGS.open_count
     assert server.open == {}
+    assert 0 <= summary.tail_solved <= summary.solved
     tiempos = [t for ts in summary.time_to_solve.values() for t in ts]
     assert len(tiempos) == summary.solved
     assert all(0 < t <= summary.window for t in tiempos)
@@ -53,7 +55,7 @@ def test_las_opciones_pisan_la_configuracion():
         ["--k", "4", "--c", "16", "--duration", "10", "--url", "http://x", "--endgame", "0.05"],
         SETTINGS,
     )
-    assert settings == Settings("http://x", 16, 3, 4, 10.0, 5, 0.05)
+    assert settings == Settings("http://x", 16, 3, 4, 10.0, 5, 0.05, 0.05)
 
 
 def test_sin_opciones_queda_la_configuracion():
@@ -61,9 +63,9 @@ def test_sin_opciones_queda_la_configuracion():
 
 
 def test_resumen():
-    summary = Summary(30.0, Counter(UNI=4, LGN=1), 212.4, 3, 4.12)
+    summary = Summary(30.0, Counter(UNI=4, LGN=1), 212.4, 3, 4.12, tail=4, tail_solved=2)
     assert format_summary(summary) == (
-        "Resueltos en 30.0 s: 5 (LGN 1, UNI 4)\n"
+        "Resueltos en 30.0 s: 5 (LGN 1, UNI 4) · en los últimos 4 s: 2\n"
         "Peticiones/s: 212\n"
         "Cierre: 3 a medias terminados en 4.1 s (no cuentan)"
     )
@@ -135,3 +137,9 @@ async def test_con_final_concentrado_cuenta_igual_y_cierra_todo(monkeypatch):
     assert summary.solved + summary.closed == len(server.solved)
     assert summary.closed <= SETTINGS.open_count
     assert server.open == {}
+
+
+async def test_con_el_tramo_igual_a_la_ventana_cuenta_todos_los_resueltos():
+    server = SlowServer()
+    summary = await run(server, replace(SETTINGS, tail=SETTINGS.duration))
+    assert summary.tail_solved == summary.solved > 0

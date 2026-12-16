@@ -28,6 +28,8 @@ class Summary:
     error: str | None = None
     # Segundos desde que se abrió cada mesa hasta su ok:true, por tipo. Solo las de la ventana.
     time_to_solve: dict[str, list[float]] = field(default_factory=dict)
+    tail: float = 0.0
+    tail_solved: int = 0
 
     @property
     def solved(self) -> int:
@@ -45,8 +47,10 @@ async def run(api: ApiClient, settings: Settings) -> Summary:
     error = await _run_for(settings.duration, _open_and_serve(scheduler, api, settings))
     if endgame:
         endgame.cancel()
-    window = time.monotonic() - started
+    window_end = time.monotonic()
+    window = window_end - started
     solved = len(scheduler.solved)
+    tail_solved = sum(p.solved_at >= window_end - settings.tail for p in scheduler.solved)
     time_to_solve: dict[str, list[float]] = {}
     for puzzle in scheduler.solved:
         time_to_solve.setdefault(puzzle.distribution, []).append(
@@ -70,6 +74,8 @@ async def run(api: ApiClient, settings: Settings) -> Summary:
         left_open=scheduler.open_puzzles,
         error=_describe(error or closing_error),
         time_to_solve=time_to_solve,
+        tail=settings.tail,
+        tail_solved=tail_solved,
     )
 
 
@@ -122,7 +128,8 @@ def parse_args(argv: list[str] | None, settings: Settings) -> Settings:
 def format_summary(summary: Summary) -> str:
     by_type = ", ".join(f"{name} {count}" for name, count in sorted(summary.by_type.items()))
     lines = [
-        f"Resueltos en {summary.window:.1f} s: {summary.solved} ({by_type or 'ninguno'})",
+        f"Resueltos en {summary.window:.1f} s: {summary.solved} ({by_type or 'ninguno'})"
+        f" · en los últimos {summary.tail:.0f} s: {summary.tail_solved}",
         f"Peticiones/s: {summary.requests_per_second:.0f}",
         f"Cierre: {summary.closed} a medias terminados en {summary.closing:.1f} s (no cuentan)",
     ]
