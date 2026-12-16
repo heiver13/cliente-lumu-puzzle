@@ -1,0 +1,35 @@
+[project]
+name = "puzzle-client"
+version = "0.1.0"
+description = "Cliente para resolver rompecabezas del servicio puzzle en una ventana de tiempo"
+requires-python = ">=3.14"
+dependencies = [
+    "httpx>=0.29",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9.2",
+    "pytest-asyncio>=1.5",
+    "respx>=0.23",
+    "ruff>=0.17",
+]
+
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]
