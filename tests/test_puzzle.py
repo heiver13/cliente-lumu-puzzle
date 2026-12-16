@@ -1,0 +1,74 @@
+import pytest
+
+from puzzle_client.puzzle import Puzzle
+
+
+def test_take_n_avanza_de_uno_en_uno():
+    p = Puzzle("s")
+    assert [p.take_n() for _ in range(3)] == [0, 1, 2]
+
+
+def test_una_pieza_repetida_no_cambia_nada():
+    p = Puzzle("s")
+    assert p.add(3, "tiger") is True
+    assert p.add(3, "tiger") is False
+    assert p.pieces == {3: "tiger"}
+
+
+def test_con_huecos_no_se_envia():
+    p = Puzzle("s")
+    p.add(0, "a")
+    p.add(2, "c")
+    assert not p.has_no_gaps()
+    assert not p.should_submit()
+
+
+def test_vacio_no_se_envia():
+    p = Puzzle("s")
+    assert not p.should_submit()
+    with pytest.raises(RuntimeError):
+        p.start_submit()
+
+
+def test_envia_todas_las_palabras_ordenadas_por_id_con_repetidas():
+    p = Puzzle("s")
+    for piece_id, word in [(2, "tiger"), (0, "tiger"), (1, "owl")]:
+        p.add(piece_id, word)
+    assert p.start_submit() == ["tiger", "owl", "tiger"]
+
+
+def test_no_envia_dos_veces_a_la_vez():
+    p = Puzzle("s")
+    p.add(0, "a")
+    p.start_submit()
+    assert not p.should_submit()
+
+
+def test_ok_true_lo_marca_resuelto():
+    p = Puzzle("s")
+    p.add(0, "a")
+    p.start_submit()
+    p.finish_submit(ok=True)
+    assert p.solved
+    assert not p.should_submit()
+
+
+def test_ok_false_sin_piezas_nuevas_no_reenvia_lo_mismo():
+    p = Puzzle("s")
+    p.add(0, "a")
+    p.start_submit()
+    p.finish_submit(ok=False)
+    assert not p.solved
+    assert not p.should_submit()
+
+
+def test_pieza_que_llega_durante_el_envio_se_reenvia_al_fallar():
+    # Llega el id 1 mientras el envío con solo el 0 está en vuelo.
+    p = Puzzle("s")
+    p.add(0, "a")
+    p.start_submit()
+    p.add(1, "b")
+    assert not p.should_submit()
+    p.finish_submit(ok=False)
+    assert p.should_submit()
+    assert p.start_submit() == ["a", "b"]
