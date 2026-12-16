@@ -5,7 +5,7 @@ from puzzle_client.scheduler import Scheduler
 
 
 class FakeApi:
-    """Servidor falso. La consulta n de un rompecabezas de L palabras da el id n % L."""
+    """Servidor falso. La consulta n da el id orders[sesión][n] o, si no hay orden, n % L."""
 
     def __init__(self, *puzzles: list[str]) -> None:
         self._pending = list(puzzles)
@@ -13,6 +13,8 @@ class FakeApi:
         self.started = 0
         self.gets: list[tuple[str, int]] = []
         self.gates: dict[tuple[str, int], asyncio.Event] = {}
+        self.orders: dict[str, list[int]] = {}
+        self.submits: list[tuple[str, list[str]]] = []
 
     async def start(self) -> tuple[str, str]:
         await asyncio.sleep(0)
@@ -31,9 +33,13 @@ class FakeApi:
         words = self.sessions.get(session_id)
         if words is None:
             raise SessionClosed
-        return n % len(words), words[n % len(words)]
+        order = self.orders.get(session_id)
+        piece_id = order[n] if order else n % len(words)
+        return piece_id, words[piece_id]
 
     async def submit(self, session_id: str, words: list[str]) -> bool:
+        self.submits.append((session_id, words))
+        await asyncio.sleep(0)
         if self.sessions.get(session_id) is None:
             raise SessionClosed
         if words != self.sessions[session_id]:
@@ -145,3 +151,21 @@ async def test_dos_ok_true_a_la_vez_no_pasan_de_k():
     await asyncio.gather(scheduler.step(), scheduler.step())
     assert ids(scheduler.solved) == ["s0", "s1"]
     assert api.started == 4
+
+
+async def test_dos_meseros_completan_la_misma_mesa_y_sale_un_solo_submit():
+    api = FakeApi(["a", "b"], ["x"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    # n = 0 da el id 1 (queda el hueco del 0); n = 1 y n = 2 traen los dos el id 0.
+    api.orders["s0"] = [1, 0, 0]
+    await scheduler.step()
+    api.gates[("s0", 1)] = asyncio.Event()
+    api.gates[("s0", 2)] = asyncio.Event()
+    meseros = asyncio.gather(scheduler.step(), scheduler.step())
+    await asyncio.sleep(0)
+    api.gates[("s0", 1)].set()
+    api.gates[("s0", 2)].set()
+    await meseros
+    assert api.submits == [("s0", ["a", "b"])]
+    assert ids(scheduler.solved) == ["s0"]
