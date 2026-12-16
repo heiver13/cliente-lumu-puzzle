@@ -72,3 +72,12 @@ def test_pieza_que_llega_durante_el_envio_se_reenvia_al_fallar():
     p.finish_submit(ok=False)
     assert p.should_submit()
     assert p.start_submit() == ["a", "b"]
+
+
+def test_envio_cancelado_se_vuelve_a_enviar():
+    p = Puzzle("s")
+    p.add(0, "a")
+    p.start_submit()
+    p.abort_submit()
+    assert p.should_submit()
+    assert p.start_submit() == ["a"]

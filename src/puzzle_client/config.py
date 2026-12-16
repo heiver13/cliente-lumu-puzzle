@@ -10,6 +10,8 @@ class Settings:
     base_url: str
     concurrency: int
     retries: int
+    open_count: int
+    duration: float
 
 
 def load_settings(path: Path = Path(".env")) -> Settings:
@@ -18,6 +20,8 @@ def load_settings(path: Path = Path(".env")) -> Settings:
         base_url=values["PUZZLE_BASE_URL"],
         concurrency=int(values["PUZZLE_CONCURRENCY"]),
         retries=int(values["PUZZLE_RETRIES"]),
+        open_count=int(values["PUZZLE_OPEN"]),
+        duration=float(values["PUZZLE_DURATION"]),
     )
 
 

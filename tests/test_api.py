@@ -10,7 +10,9 @@ BASE = "http://puzzle.test"
 
 @pytest.fixture
 async def api():
-    async with ApiClient(Settings(BASE, concurrency=32, retries=3)) as client:
+    async with ApiClient(
+        Settings(BASE, concurrency=32, retries=3, open_count=8, duration=30)
+    ) as client:
         yield client
 
 
@@ -100,3 +102,12 @@ async def test_submit_no_manda_una_lista_vacia(api, server):
     with pytest.raises(ValueError):
         await api.submit("abc", [])
     assert not route.called
+
+
+async def test_cuenta_cada_peticion_incluidos_los_reintentos(api, server):
+    server.get("/get/0").side_effect = [
+        httpx.Response(500),
+        httpx.Response(200, json={"id": 0, "word": "a"}),
+    ]
+    await api.get("abc", 0)
+    assert api.requests == 2

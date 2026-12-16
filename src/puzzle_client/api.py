@@ -25,6 +25,7 @@ class ApiClient:
             limits=httpx.Limits(max_connections=c, max_keepalive_connections=c),
         )
         self._retries = settings.retries
+        self.requests = 0
 
     async def __aenter__(self) -> ApiClient:
         return self
@@ -54,6 +55,7 @@ class ApiClient:
     async def _send(self, method: str, url: str, **kwargs) -> httpx.Response:
         for attempt in range(self._retries + 1):
             last = attempt == self._retries
+            self.requests += 1
             try:
                 response = await self._http.request(method, url, **kwargs)
             except httpx.TransportError:

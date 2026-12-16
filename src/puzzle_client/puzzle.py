@@ -46,6 +46,11 @@ class Puzzle:
         self.submitted_count = len(self.pieces)
         return [self.pieces[i] for i in range(self.submitted_count)]
 
+    def abort_submit(self) -> None:
+        """El envío se canceló sin respuesta: hay que volver a enviar."""
+        self.submitting = False
+        self.submitted_count = 0
+
     def finish_submit(self, ok: bool) -> None:
         self.submitting = False
         if ok:
