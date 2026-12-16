@@ -8,19 +8,29 @@ PUZZLE_BASE_URL=http://puzzle.test
 
 PUZZLE_CONCURRENCY=32
 PUZZLE_RETRIES=3
+PUZZLE_OPEN=8
+PUZZLE_DURATION=30
+PUZZLE_CLOSING_TIMEOUT=60
 """
 
 
 @pytest.fixture(autouse=True)
 def entorno_limpio(monkeypatch):
-    for name in ("PUZZLE_BASE_URL", "PUZZLE_CONCURRENCY", "PUZZLE_RETRIES"):
+    for name in (
+        "PUZZLE_BASE_URL",
+        "PUZZLE_CONCURRENCY",
+        "PUZZLE_RETRIES",
+        "PUZZLE_OPEN",
+        "PUZZLE_DURATION",
+        "PUZZLE_CLOSING_TIMEOUT",
+    ):
         monkeypatch.delenv(name, raising=False)
 
 
 def test_lee_el_archivo(tmp_path):
     path = tmp_path / ".env"
     path.write_text(ENV)
-    assert load_settings(path) == Settings("http://puzzle.test", 32, 3)
+    assert load_settings(path) == Settings("http://puzzle.test", 32, 3, 8, 30.0, 60.0)
 
 
 def test_el_entorno_tiene_prioridad(tmp_path, monkeypatch):

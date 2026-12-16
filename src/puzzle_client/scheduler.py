@@ -4,6 +4,7 @@ No consulta ni envía piezas: eso lo hacen los meseros (workers.py).
 """
 
 import asyncio
+import contextlib
 from collections import deque
 from typing import Protocol
 
@@ -31,8 +32,15 @@ class Scheduler:
         """Abre sesiones hasta tener k. Tras un 503 no abre más (fase 1 §8)."""
         while self._can_open and len(self._open) + self._opening < self._open_count:
             self._opening += 1
+            start = asyncio.ensure_future(self._api.start())
             try:
-                session_id, distribution = await self._api.start()
+                session_id, distribution = await asyncio.shield(start)
+            except asyncio.CancelledError:
+                # El corte llegó con el /start en vuelo. La sesión se abre igual en el
+                # servidor: si no la registro, queda abandonada y ocupa cupo (fase 1 §4).
+                with contextlib.suppress(NoCapacity):
+                    self._open.append(Puzzle(*await start))
+                raise
             except NoCapacity:
                 self._can_open = False
                 return
@@ -42,6 +50,14 @@ class Scheduler:
                 self._opening -= 1
                 async with self._changed:
                     self._changed.notify_all()
+
+    @property
+    def open_puzzles(self) -> int:
+        return len(self._open)
+
+    def stop_opening(self) -> None:
+        """Corte: el jefe no sienta más. Las mesas abiertas siguen hasta ok:true."""
+        self._can_open = False
 
     async def next_task(self) -> tuple[Puzzle, int] | None:
         """Da el rompecabezas en turno y su siguiente n.

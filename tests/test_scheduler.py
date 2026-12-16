@@ -1,5 +1,7 @@
 import asyncio
 
+import pytest
+
 from puzzle_client.api import NoCapacity, SessionClosed
 from puzzle_client.scheduler import Scheduler
 from puzzle_client.workers import serve_once
@@ -232,3 +234,26 @@ async def test_next_task_espera_la_sesion_que_se_esta_abriendo():
     nuevo, _ = await scheduler.next_task()
     await reemplazo
     assert nuevo.session_id == "s1"
+
+
+async def test_un_start_en_vuelo_al_corte_se_registra_para_cerrarlo():
+    api = FakeApi(["a"])
+    scheduler = Scheduler(api, 1)
+    abriendo = asyncio.create_task(scheduler.fill())
+    await asyncio.sleep(0)
+    abriendo.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await abriendo
+    puzzle, _ = await scheduler.next_task()
+    assert puzzle.session_id == "s0"
+
+
+async def test_tras_stop_opening_no_abre_mas():
+    api = FakeApi(["a"], ["x"])
+    scheduler = Scheduler(api, 1)
+    await scheduler.fill()
+    scheduler.stop_opening()
+    puzzle, _ = await scheduler.next_task()
+    await scheduler.mark_solved(puzzle)
+    assert api.started == 1
+    assert await scheduler.next_task() is None

@@ -16,7 +16,11 @@ async def serve_once(scheduler: Scheduler, api: Api) -> bool:
         piece_id, word = await api.get(puzzle.session_id, n)
         puzzle.add(piece_id, word)
         while puzzle.should_submit():
-            ok = await api.submit(puzzle.session_id, puzzle.start_submit())
+            try:
+                ok = await api.submit(puzzle.session_id, puzzle.start_submit())
+            except asyncio.CancelledError:
+                puzzle.abort_submit()
+                raise
             puzzle.finish_submit(ok)
             if ok:
                 await scheduler.mark_solved(puzzle)

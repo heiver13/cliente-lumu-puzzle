@@ -6,7 +6,7 @@ import pytest
 
 from puzzle_client.api import NoCapacity, SessionClosed
 from puzzle_client.scheduler import Scheduler
-from puzzle_client.workers import run_workers
+from puzzle_client.workers import run_workers, serve_once
 
 
 class SimServer:
@@ -104,3 +104,27 @@ async def test_un_error_que_sobrevive_a_los_reintentos_detiene_a_todos():
     with pytest.raises(ExceptionGroup) as error:
         await run(server, k=3, c=8)
     assert error.group_contains(httpx.ConnectError)
+
+
+async def test_un_submit_cancelado_por_el_corte_se_reenvia_en_el_cierre():
+    server = SimServer(puzzles=1, pieces=1)
+    scheduler = Scheduler(server, 1)
+    await scheduler.fill()
+    submit = server.submit
+    en_vuelo = asyncio.Event()
+
+    async def submit_sin_respuesta(session_id, words):
+        en_vuelo.set()
+        await asyncio.Event().wait()
+
+    server.submit = submit_sin_respuesta
+    enviando = asyncio.create_task(serve_once(scheduler, server))
+    await en_vuelo.wait()
+    enviando.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await enviando
+    server.submit = submit
+    scheduler.stop_opening()
+    async with asyncio.timeout(1):  # sin reenvío, el cierre daría vueltas para siempre
+        await run_workers(scheduler, server, 1)
+    assert server.solved == ["s0"]
