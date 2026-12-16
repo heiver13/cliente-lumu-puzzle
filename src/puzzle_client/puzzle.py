@@ -1,5 +1,6 @@
 """Estado de un rompecabezas. No toca la red."""
 
+import time
 from dataclasses import dataclass, field
 
 
@@ -14,6 +15,8 @@ class Puzzle:
     # Piezas que había en el último /submit. Si al volver un ok:false hay más,
     # hay que reenviar aunque no llegue otro id nuevo.
     submitted_count: int = 0
+    opened_at: float = field(default_factory=time.monotonic)
+    solved_at: float | None = None
 
     def take_n(self) -> int:
         n = self.next_n
@@ -55,3 +58,4 @@ class Puzzle:
         self.submitting = False
         if ok:
             self.solved = True
+            self.solved_at = time.monotonic()

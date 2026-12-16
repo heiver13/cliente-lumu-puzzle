@@ -5,10 +5,11 @@ Uso: python -m puzzle_client [--k K] [--c C] [--duration S] [--url URL]
 
 import argparse
 import asyncio
+import statistics
 import time
 from collections import Counter
 from collections.abc import Coroutine
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from puzzle_client.api import ApiClient
 from puzzle_client.config import Settings, load_settings
@@ -25,6 +26,8 @@ class Summary:
     closing: float
     left_open: int = 0
     error: str | None = None
+    # Segundos desde que se abrió cada mesa hasta su ok:true, por tipo. Solo las de la ventana.
+    time_to_solve: dict[str, list[float]] = field(default_factory=dict)
 
     @property
     def solved(self) -> int:
@@ -37,6 +40,11 @@ async def run(api: ApiClient, settings: Settings) -> Summary:
     error = await _run_for(settings.duration, _open_and_serve(scheduler, api, settings))
     window = time.monotonic() - started
     solved = len(scheduler.solved)
+    time_to_solve: dict[str, list[float]] = {}
+    for puzzle in scheduler.solved:
+        time_to_solve.setdefault(puzzle.distribution, []).append(
+            puzzle.solved_at - puzzle.opened_at
+        )
     requests = api.requests
 
     # Fase 1 §8: las sesiones a medias se terminan hasta ok:true, fuera del conteo,
@@ -54,6 +62,7 @@ async def run(api: ApiClient, settings: Settings) -> Summary:
         closing=time.monotonic() - closing_started,
         left_open=scheduler.open_puzzles,
         error=_describe(error or closing_error),
+        time_to_solve=time_to_solve,
     )
 
 
@@ -108,6 +117,12 @@ def format_summary(summary: Summary) -> str:
         f"Peticiones/s: {summary.requests_per_second:.0f}",
         f"Cierre: {summary.closed} a medias terminados en {summary.closing:.1f} s (no cuentan)",
     ]
+    if summary.time_to_solve:
+        times = " · ".join(
+            f"{name} mín {min(t):.1f} s, mediana {statistics.median(t):.1f} s"
+            for name, t in sorted(summary.time_to_solve.items())
+        )
+        lines.append(f"Hasta ok:true: {times}")
     if summary.left_open:
         lines.append(
             f"Quedaron {summary.left_open} sesiones abiertas: reinicia el servicio antes de"
